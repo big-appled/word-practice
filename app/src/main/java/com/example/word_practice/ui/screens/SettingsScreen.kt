@@ -1,5 +1,8 @@
 package com.example.word_practice.ui.screens
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,7 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -20,15 +27,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.word_practice.AppLog
 import com.example.word_practice.data.SettingsRepository
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(settings: SettingsRepository) {
+fun SettingsScreen(settings: SettingsRepository, onOpenLogs: () -> Unit = {}) {
+    val scope = rememberCoroutineScope()
+    var tapCount by remember { mutableIntStateOf(0) }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -89,6 +106,58 @@ fun SettingsScreen(settings: SettingsRepository) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // 连续点击 5 次打开日志查看器
+        Text(
+            "v1.0 · 本地背单词",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 32.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = {
+                            tapCount++
+                            if (tapCount >= 5) {
+                                tapCount = 0
+                                onOpenLogs()
+                            } else {
+                                scope.launch {
+                                    delay(2000)
+                                    tapCount = 0
+                                }
+                            }
+                        },
+                    )
+                },
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+fun LogViewerScreen(onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "返回")
+            }
+            Text("运行日志", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            IconButton(onClick = { AppLog.clear() }) {
+                Text("清空", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        Card(Modifier.fillMaxSize()) {
+            Text(
+                text = remember { AppLog.readAll() },
+                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(12.dp),
+            )
+        }
     }
 }
 

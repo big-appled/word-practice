@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import com.example.word_practice.AppLog
 import androidx.lifecycle.viewModelScope
 import com.example.word_practice.data.WordEntity
 import com.example.word_practice.data.WordRepository
@@ -392,7 +393,7 @@ class StudyViewModel(private val repo: WordRepository) : ViewModel() {
 
     private fun finish(s: Session) {
         val passed = s.learned.map { it.id }
-        android.util.Log.d("StudyVM", "finish: words=${s.words.size} learned=${s.learned.size} passed=$passed")
+        AppLog.d("StudyVM", "finish: words=${s.words.size} learned=${s.learned.size} passed=$passed")
         val result = SessionResult(passedIds = passed, everWrongIds = s.everWrong.toList())
         session = null
         pendingAnswered = emptySet()

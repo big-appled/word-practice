@@ -34,6 +34,7 @@ import com.example.word_practice.data.SettingsRepository
 import com.example.word_practice.data.WordRepository
 import com.example.word_practice.study.StudyViewModel
 import com.example.word_practice.ui.screens.HomeScreen
+import com.example.word_practice.ui.screens.LogViewerScreen
 import com.example.word_practice.ui.screens.SettingsScreen
 import com.example.word_practice.ui.screens.StudyScreen
 import com.example.word_practice.ui.screens.WordsScreen
@@ -54,6 +55,7 @@ class MainActivity : ComponentActivity() {
         val db = AppDatabase.get(this)
         repo = WordRepository(db.wordDao())
         settings = SettingsRepository(this)
+        AppLog.init(this)
         speaker = Speaker(this)
         studyFactory = StudyViewModelFactory(repo)
 
@@ -85,6 +87,7 @@ fun WordpracticeApp(
     studyFactory: StudyViewModelFactory,
 ) {
     var currentDestination by rememberSaveable { mutableStateOf(AppDestinations.HOME) }
+    var showLogs by rememberSaveable { mutableStateOf(false) }
     val studyViewModel: StudyViewModel = viewModel(factory = studyFactory)
     val scope = rememberCoroutineScope()
 
@@ -156,7 +159,16 @@ fun WordpracticeApp(
 
                 AppDestinations.WORDS -> WordsScreen(repo)
 
-                AppDestinations.SETTINGS -> SettingsScreen(settings)
+                AppDestinations.SETTINGS -> {
+                    if (showLogs) {
+                        LogViewerScreen(onBack = { showLogs = false })
+                    } else {
+                        SettingsScreen(
+                            settings = settings,
+                            onOpenLogs = { showLogs = true },
+                        )
+                    }
+                }
             }
         }
     }
