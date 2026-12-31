@@ -64,6 +64,8 @@ class StudyViewModel(private val repo: WordRepository) : ViewModel() {
     var timeoutSec = 5
     /** 每次学习新词数量（默认 10，即两组） */
     var newPerSession = 10
+    /** 开启后新词从所有未学词中随机抽取（不按加入顺序） */
+    var shuffleNew = false
 
     private var session: Session? = null
     private var onFinished: ((SessionResult) -> Unit)? = null
@@ -77,7 +79,7 @@ class StudyViewModel(private val repo: WordRepository) : ViewModel() {
 
     fun startNew(onFinished: (SessionResult) -> Unit, onExit: () -> Unit) {
         viewModelScope.launch {
-            val pool = repo.newWords()
+            val pool = repo.newWords(shuffleNew)
             if (pool.isEmpty()) return@launch
             // 每次只取一组，学完后由用户选择是否再学一组
             begin(StudyKind.NEW, pool.take(groupSize), onFinished, onExit)

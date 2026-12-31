@@ -28,6 +28,9 @@ interface WordDao {
     @Query("SELECT * FROM words WHERE stage = 0 ORDER BY addedAt ASC")
     suspend fun getNewWords(): List<WordEntity>
 
+    @Query("SELECT * FROM words WHERE stage = 0 ORDER BY RANDOM()")
+    suspend fun getNewWordsShuffled(): List<WordEntity>
+
     @Query("SELECT * FROM words WHERE stage > 0 AND dueDate IS NOT NULL AND dueDate <= :today ORDER BY dueDate ASC")
     suspend fun getDueWords(today: String): List<WordEntity>
 

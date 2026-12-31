@@ -94,6 +94,7 @@ fun WordpracticeApp(
     studyViewModel.groupSize = settings.groupSize
     studyViewModel.timeoutSec = settings.timeoutSec
     studyViewModel.newPerSession = settings.newPerSession
+    studyViewModel.shuffleNew = settings.shuffleNewWords
 
     // 学习页隐藏底部导航（学习全屏进行）
     val inStudy = currentDestination == AppDestinations.STUDY
@@ -157,7 +158,7 @@ fun WordpracticeApp(
                     )
                 }
 
-                AppDestinations.WORDS -> WordsScreen(repo)
+                AppDestinations.WORDS -> WordsScreen(repo, settings)
 
                 AppDestinations.SETTINGS -> {
                     if (showLogs) {

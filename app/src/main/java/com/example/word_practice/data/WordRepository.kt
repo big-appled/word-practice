@@ -9,13 +9,23 @@ class WordRepository(private val dao: WordDao) {
     fun dueCount(today: String): Flow<Int> = dao.observeDueCount(today)
     val totalCount: Flow<Int> = dao.observeTotalCount()
 
-    suspend fun newWords(): List<WordEntity> = dao.getNewWords()
+    suspend fun newWords(shuffle: Boolean = false): List<WordEntity> =
+        if (shuffle) dao.getNewWordsShuffled() else dao.getNewWords()
 
     suspend fun dueWords(): List<WordEntity> = dao.getDueWords(Dates.today())
 
-    /** 导入词表文本，每行格式：英文 中文。返回成功加入的词数。 */
-    suspend fun importWordList(text: String): Int {
-        val entities = text.lines()
+    /**
+     * 给一批词按列表顺序写入递增的 addedAt，
+     * 保证学习队列（ORDER BY addedAt）与加入时的顺序一致（顺序或乱序）。
+     */
+    private fun List<WordEntity>.withOrderedAddedAt(): List<WordEntity> {
+        val base = System.currentTimeMillis()
+        return mapIndexed { i, w -> w.copy(addedAt = base + i) }
+    }
+
+    /** 导入词表文本，每行格式：英文 中文。shuffle = true 时打乱导入顺序。返回成功加入的词数。 */
+    suspend fun importWordList(text: String, shuffle: Boolean = false): Int {
+        val parsed = text.lines()
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .mapNotNull { line ->
@@ -24,13 +34,16 @@ class WordRepository(private val dao: WordDao) {
                     WordEntity(term = parts[0].trim(), meaning = parts[1].trim())
                 } else null
             }
-        if (entities.isEmpty()) return 0
+        if (parsed.isEmpty()) return 0
+        val entities = (if (shuffle) parsed.shuffled() else parsed).withOrderedAddedAt()
         return dao.insertAll(entities).count { it != -1L }
     }
 
-    /** 加入内置托福词，返回实际加入数量。 */
-    suspend fun addToeflWords(words: List<Pair<String, String>>): Int {
-        val entities = words.map { WordEntity(term = it.first, meaning = it.second) }
+    /** 加入内置词库词，shuffle = true 时按乱序写入。返回实际加入数量。 */
+    suspend fun addToeflWords(words: List<Pair<String, String>>, shuffle: Boolean = false): Int {
+        val ordered = if (shuffle) words.shuffled() else words
+        val entities = ordered.map { WordEntity(term = it.first, meaning = it.second) }
+            .withOrderedAddedAt()
         return dao.insertAll(entities).count { it != -1L }
     }
 

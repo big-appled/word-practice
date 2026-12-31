@@ -21,11 +21,13 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -45,6 +47,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(settings: SettingsRepository, onOpenLogs: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var tapCount by remember { mutableIntStateOf(0) }
+    var shuffleNewWords by remember { mutableStateOf(settings.shuffleNewWords) }
 
     Column(
         Modifier
@@ -74,6 +77,23 @@ fun SettingsScreen(settings: SettingsRepository, onOpenLogs: () -> Unit = {}) {
                     range = 0..10,
                     onChange = { settings.timeoutSec = it },
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("新词乱序背诵")
+                        Text(
+                            "开启后每次学新词都从全部未学词中随机抽取，已加入的存量词也会打乱",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = shuffleNewWords,
+                        onCheckedChange = {
+                            shuffleNewWords = it
+                            settings.shuffleNewWords = it
+                        },
+                    )
+                }
             }
         }
         Card(Modifier.fillMaxWidth()) {

@@ -26,6 +26,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -44,26 +47,33 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.word_practice.data.GAOKAO_WORDS
+import com.example.word_practice.data.SettingsRepository
 import com.example.word_practice.data.TOEFL_WORDS
 import com.example.word_practice.data.WordEntity
 import com.example.word_practice.data.WordRepository
+import com.example.word_practice.data.ZHONGKAO_WORDS
 import kotlinx.coroutines.launch
 
-private const val TOEFL_UNIT = 50
+private const val WORD_UNIT = 50
 
 @Composable
-fun WordsScreen(repo: WordRepository) {
+fun WordsScreen(repo: WordRepository, settings: SettingsRepository) {
     var tab by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = tab) {
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("我的词库") })
             Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("添加生词") })
-            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("托福词库") })
+            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("中考词库") })
+            Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("高考词库") })
+            Tab(selected = tab == 4, onClick = { tab = 4 }, text = { Text("托福词库") })
         }
         when (tab) {
             0 -> BankTab(repo)
-            1 -> ImportTab(repo)
-            2 -> ToeflTab(repo)
+            1 -> ImportTab(repo, settings)
+            2 -> WordListTab(repo, "中考", ZHONGKAO_WORDS, settings)
+            3 -> WordListTab(repo, "高考", GAOKAO_WORDS, settings)
+            4 -> WordListTab(repo, "托福", TOEFL_WORDS, settings)
         }
     }
 }
@@ -273,12 +283,36 @@ private fun EditWordDialog(
 // ---------------- 添加生词 ----------------
 
 @Composable
-private fun ImportTab(repo: WordRepository) {
+private fun AddOrderSelector(shuffle: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "添加顺序",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        SingleChoiceSegmentedButtonRow {
+            SegmentedButton(
+                selected = !shuffle,
+                onClick = { onChange(false) },
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+            ) { Text("顺序") }
+            SegmentedButton(
+                selected = shuffle,
+                onClick = { onChange(true) },
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+            ) { Text("乱序") }
+        }
+    }
+}
+
+@Composable
+private fun ImportTab(repo: WordRepository, settings: SettingsRepository) {
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var term by remember { mutableStateOf("") }
     var meaning by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var shuffleImport by remember { mutableStateOf(settings.addShuffle) }
     var message by remember { mutableStateOf<String?>(null) }
 
     Column(
@@ -330,6 +364,10 @@ private fun ImportTab(repo: WordRepository) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        AddOrderSelector(shuffle = shuffleImport) {
+            shuffleImport = it
+            settings.addShuffle = it
+        }
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
@@ -340,7 +378,7 @@ private fun ImportTab(repo: WordRepository) {
         Button(
             onClick = {
                 scope.launch {
-                    val n = repo.importWordList(text)
+                    val n = repo.importWordList(text, shuffleImport)
                     message = if (n > 0) "成功导入 $n 个词" else "没有识别到有效词行"
                     if (n > 0) text = ""
                 }
@@ -359,19 +397,25 @@ private fun ImportTab(repo: WordRepository) {
     }
 }
 
-// ---------------- 托福词库 ----------------
+// ---------------- 内置词库（中考 / 高考 / 托福） ----------------
 
 @Composable
-private fun ToeflTab(repo: WordRepository) {
+private fun WordListTab(
+    repo: WordRepository,
+    label: String,
+    wordList: List<Pair<String, String>>,
+    settings: SettingsRepository,
+) {
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
+    var addShuffle by remember { mutableStateOf(settings.addShuffle) }
     val all by repo.allWords.collectAsState(initial = emptyList())
     val addedSet = remember(all) { all.map { it.term.lowercase() }.toSet() }
 
-    val results = remember(query) {
+    val results = remember(query, wordList) {
         if (query.isBlank()) emptyList()
-        else TOEFL_WORDS.filter {
+        else wordList.filter {
             it.first.contains(query, true) || it.second.contains(query)
         }.take(60)
     }
@@ -383,7 +427,7 @@ private fun ToeflTab(repo: WordRepository) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            "共 ${TOEFL_WORDS.size} 词，已加入 ${addedSet.size} 词。按 50 词一单元加入，也可以搜索后单独加。",
+            label + "词库：共 " + wordList.size + " 词，已加入 " + addedSet.size + " 词。按 50 词一单元加入，也可以搜索后单独加。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -391,25 +435,31 @@ private fun ToeflTab(repo: WordRepository) {
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("搜索英文或中文，例如 abandon / 放弃") },
+            placeholder = { Text("搜索英文或中文") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             singleLine = true,
         )
         if (query.isBlank()) {
+            AddOrderSelector(shuffle = addShuffle) {
+                addShuffle = it
+                settings.addShuffle = it
+            }
             OutlinedButton(
                 onClick = {
                     scope.launch {
-                        val n = repo.addToeflWords(TOEFL_WORDS)
-                        message = if (n > 0) "加入了 $n 个词" else "词都在词库里了"
+                        val n = repo.addToeflWords(wordList, addShuffle)
+                        message = if (n > 0) {
+                            if (addShuffle) "已乱序加入 $n 个词" else "加入了 $n 个词"
+                        } else "词都在词库里了"
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("把全部 ${TOEFL_WORDS.size} 词加入词库") }
+            ) { Text("把全部 ${wordList.size} 词加入词库") }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(TOEFL_WORDS.size / TOEFL_UNIT) { unitIndex ->
-                    val part = TOEFL_WORDS.subList(
-                        unitIndex * TOEFL_UNIT,
-                        minOf((unitIndex + 1) * TOEFL_UNIT, TOEFL_WORDS.size),
+                items(wordList.size / WORD_UNIT + if (wordList.size % WORD_UNIT == 0) 0 else 1) { unitIndex ->
+                    val part = wordList.subList(
+                        unitIndex * WORD_UNIT,
+                        minOf((unitIndex + 1) * WORD_UNIT, wordList.size),
                     )
                     Card(Modifier.fillMaxWidth()) {
                         Row(
@@ -428,7 +478,7 @@ private fun ToeflTab(repo: WordRepository) {
                             }
                             TextButton(onClick = {
                                 scope.launch {
-                                    val n = repo.addToeflWords(part)
+                                    val n = repo.addToeflWords(part, addShuffle)
                                     message = if (n > 0) "加入了 $n 个词" else "这个单元的词都在词库里了"
                                 }
                             }) { Text("加入") }

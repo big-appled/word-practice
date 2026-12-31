@@ -25,10 +25,22 @@ class SettingsRepository(context: Context) {
         get() = prefs.getString(KEY_ACCENT, "us") ?: "us"
         set(v) = prefs.edit().putString(KEY_ACCENT, v).apply()
 
+    /** 加入词库时默认是否乱序（false = 按词表顺序） */
+    var addShuffle: Boolean
+        get() = prefs.getBoolean(KEY_ADD_SHUFFLE, false)
+        set(v) = prefs.edit().putBoolean(KEY_ADD_SHUFFLE, v).apply()
+
+    /** 背诵新词时是否从所有未学词中随机抽取（对存量词也生效） */
+    var shuffleNewWords: Boolean
+        get() = prefs.getBoolean(KEY_SHUFFLE_NEW, false)
+        set(v) = prefs.edit().putBoolean(KEY_SHUFFLE_NEW, v).apply()
+
     companion object {
         private const val KEY_GROUP_SIZE = "groupSize"
         private const val KEY_NEW_PER_SESSION = "newPerSession"
         private const val KEY_TIMEOUT = "timeoutSec"
         private const val KEY_ACCENT = "accent"
+        private const val KEY_ADD_SHUFFLE = "addShuffle"
+        private const val KEY_SHUFFLE_NEW = "shuffleNewWords"
     }
 }
