@@ -61,6 +61,8 @@ class StudyViewModel(private val repo: WordRepository) : ViewModel() {
 
     var groupSize = 5
     var timeoutSec = 5
+    /** 每次学习新词数量（默认 10，即两组） */
+    var newPerSession = 10
 
     private var session: Session? = null
     private var onFinished: ((SessionResult) -> Unit)? = null
@@ -69,12 +71,15 @@ class StudyViewModel(private val repo: WordRepository) : ViewModel() {
     private var armedAt = 0L
     private var timerDeadline = 0L
     private var timerTotalMs = 1
+    /** runCards 中途退出时已回答过的词，onStop 时补进 learned */
+    private var pendingAnswered: Set<Long> = emptySet()
 
     fun startNew(onFinished: (SessionResult) -> Unit, onExit: () -> Unit) {
         viewModelScope.launch {
             val pool = repo.newWords()
             if (pool.isEmpty()) return@launch
-            begin(StudyKind.NEW, pool, onFinished, onExit)
+            // 每次只取一组，学完后由用户选择是否再学一组
+            begin(StudyKind.NEW, pool.take(groupSize), onFinished, onExit)
         }
     }
 
@@ -94,7 +99,9 @@ class StudyViewModel(private val repo: WordRepository) : ViewModel() {
     ) {
         this.onFinished = onFinished
         this.onExit = onExit
-        session = Session(kind, words, words.toMutableList(), mutableSetOf())
+        pendingAnswered = emptySet()
+        // learned 从空开始，实际学完一组后才加入
+        session = Session(kind, words, mutableListOf(), mutableSetOf())
         ui = StudyUiState(active = true, kind = kind)
         viewModelScope.launch {
             if (kind == StudyKind.NEW) runNewFlow() else runFinalPass()
@@ -146,20 +153,36 @@ class StudyViewModel(private val repo: WordRepository) : ViewModel() {
         }
     }
 
-    /** 完成弹窗确认，返回首页 */
+    /** 完成弹窗 confirm：再学一组 */
+    fun onFinishedConfirm() {
+        if (ui.dialog == null) return
+        ui = ui.copy(finished = false, dialog = null)
+        val cb = onFinished
+        val exit = onExit
+        onFinished = null
+        onExit = null
+        startNew(
+            onFinished = { result -> cb?.invoke(result) },
+            onExit = { exit?.invoke() },
+        )
+    }
+
+    /** 完成弹窗 dismiss：返回首页 */
     fun onFinishedDismiss() {
         ui = ui.copy(finished = false, dialog = null)
         onExit?.invoke()
     }
 
-    /** 学习页左上角结束按钮：收尾并把已学词应用结果 */
+    /** 学习页左上角结束按钮：立刻收尾，把已答过的词计入已学 */
     fun onStop() {
         val s = session ?: return
+        if (s.stopRequested) return
         s.stopRequested = true
-        viewModelScope.launch {
-            delay(150)
-            finish(s)
-        }
+        // 把中途已回答但未走完三遍的词补进 learned
+        val already = s.learned.map { it.id }.toSet()
+        val toAdd = s.words.filter { it.id in pendingAnswered && it.id !in already }
+        s.learned.addAll(toAdd)
+        finish(s)
     }
 
     fun consumeToast() {
@@ -202,6 +225,7 @@ class StudyViewModel(private val repo: WordRepository) : ViewModel() {
         label: String,
     ): Set<Long> {
         val wrong = mutableSetOf<Long>()
+        var answeredCount = 0
         for (i in cards.indices) {
             val s = session ?: break
             if (s.stopRequested) break
@@ -226,11 +250,15 @@ class StudyViewModel(private val repo: WordRepository) : ViewModel() {
             // 等待回答
             while (session != null && !s.answered && !s.stopRequested) delay(40)
             if (s.stopRequested || session == null) break
+            answeredCount++
             if (s.wrongThisCard) wrong.add(cards[i].id)
             delay(if (s.wrongThisCard) 1700 else 280)
         }
         timerDeadline = 0
-        return wrong
+        // 中途退出：只把实际回答过的词计入已学，未答的保持新词状态
+        val answered = cards.take(answeredCount).map { it.id }.toSet()
+        pendingAnswered = (pendingAnswered + answered).toSet()
+        return wrong + answered
     }
 
     private fun startTimer(sec: Int) {
@@ -281,51 +309,29 @@ class StudyViewModel(private val repo: WordRepository) : ViewModel() {
 
     private suspend fun runNewFlow() {
         val s = session ?: return
-        val groups = s.words.chunked(groupSize)
-        for (gi in groups.indices) {
-            val cur = session ?: return
-            if (cur.stopRequested) return
-            val label = "第 ${gi + 1} 组"
-            var active = groups[gi]
-            // 三遍直到全过
-            var round = 0
-            while (active.isNotEmpty() && round < 10) {
-                if (session?.stopRequested != false) return
-                round++
-                if (round > 1) showToast("这几个再过一遍")
-                val bad1 = runCards(active, StudyMode.LEARN, label)
-                if (session?.stopRequested != false) return
-                val bad2 = runCards(active, StudyMode.AUDIO, label)
-                if (session?.stopRequested != false) return
-                val bad3 = runCards(active, StudyMode.TEST, label)
-                if (session?.stopRequested != false) return
-                val bad = (bad1 + bad2 + bad3).toSet()
-                if (bad.isEmpty()) break
-                active = active.filter { it.id in bad }
-            }
-            s.learned.addAll(groups[gi])
+        // 每次只学一组（words 本身就是 startNew 取的一组）
+        val group = s.words
+        val label = "第 1 组"
+        var active = group
+        var answeredAll = false
+        var round = 0
+        while (active.isNotEmpty() && round < 10) {
             if (session?.stopRequested != false) return
-            // 回头复习上一组
-            if (gi > 0) {
-                reviewBatch(groups[gi - 1], "回头看第 $gi 组")
-                if (session?.stopRequested != false) return
-            }
-            // 问是否继续下一组
-            if (gi < groups.size - 1) {
-                s.resumeNextGroup = false
-                s.skipToFinal = false
-                ui = ui.copy(
-                    dialog = StudyDialog(
-                        title = "这一组学完了！",
-                        body = "要接着学第 ${gi + 2} 组吗？",
-                        confirmLabel = "接着学",
-                        dismissLabel = "今天先到这，把学过的再复习一遍",
-                    )
-                )
-                while (session != null && !s.resumeNextGroup && !s.skipToFinal && !s.stopRequested) delay(60)
-                if (session?.stopRequested != false) return
-                if (s.skipToFinal) break
-            }
+            round++
+            if (round > 1) showToast("这几个再过一遍")
+            val bad1 = runCards(active, StudyMode.LEARN, label)
+            if (session?.stopRequested != false) return
+            val bad2 = runCards(active, StudyMode.AUDIO, label)
+            if (session?.stopRequested != false) return
+            val bad3 = runCards(active, StudyMode.TEST, label)
+            if (session?.stopRequested != false) return
+            val bad = (bad1 + bad2 + bad3).toSet()
+            if (bad.isEmpty()) { answeredAll = true; break }
+            active = active.filter { it.id in bad }
+        }
+        if (session?.stopRequested != false) return
+        if (answeredAll) {
+            s.learned.addAll(group)
         }
         runFinalPass()
     }
@@ -368,7 +374,7 @@ class StudyViewModel(private val repo: WordRepository) : ViewModel() {
     /** 本次全部词的最后一遍 */
     private suspend fun runFinalPass() {
         val s = session ?: return
-        var active = s.learned.ifEmpty { s.words }
+        var active = s.learned.toList().ifEmpty { return finish(s) }
         var round = 0
         while (active.isNotEmpty() && round < 8) {
             if (session?.stopRequested != false) return
@@ -385,16 +391,20 @@ class StudyViewModel(private val repo: WordRepository) : ViewModel() {
     }
 
     private fun finish(s: Session) {
-        val passed = (s.learned.ifEmpty { s.words }).map { it.id }
+        val passed = s.learned.map { it.id }
+        android.util.Log.d("StudyVM", "finish: words=${s.words.size} learned=${s.learned.size} passed=$passed")
         val result = SessionResult(passedIds = passed, everWrongIds = s.everWrong.toList())
         session = null
+        pendingAnswered = emptySet()
         ui = ui.copy(
             active = false,
             finished = true,
+            word = null,
             dialog = StudyDialog(
                 title = "今天全部过关了！🎉",
                 body = "这一轮一共 ${passed.size} 个词。\n明天会安排 ${passed.size} 个词的复习，别忘了。",
-                confirmLabel = "回到首页",
+                confirmLabel = "再学一组",
+                dismissLabel = "今天到这了",
             ),
         )
         onFinished?.invoke(result)

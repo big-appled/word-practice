@@ -90,8 +90,9 @@ fun WordpracticeApp(
 
     studyViewModel.groupSize = settings.groupSize
     studyViewModel.timeoutSec = settings.timeoutSec
+    studyViewModel.newPerSession = settings.newPerSession
 
-    // 学习页隐藏底部导航
+    // 学习页隐藏底部导航（学习全屏进行）
     val inStudy = currentDestination == AppDestinations.STUDY
 
     Scaffold(
@@ -122,32 +123,28 @@ fun WordpracticeApp(
                 )
 
                 AppDestinations.STUDY -> {
-                    val kind = studyViewModel.ui.kind
-                    if (kind == null) {
-                        // 刚进入学习页，根据数量决定学新词还是复习
-                        LaunchedEffect(Unit) {
-                            val due = repo.dueWords()
-                            if (due.isNotEmpty()) {
-                                studyViewModel.startReview(
-                                    onFinished = { result ->
-                                        scope.launch {
-                                            repo.applyPassed(result.passedIds)
-                                            repo.bumpWrong(result.everWrongIds)
-                                        }
-                                    },
-                                    onExit = { currentDestination = AppDestinations.HOME },
-                                )
-                            } else {
-                                studyViewModel.startNew(
-                                    onFinished = { result ->
-                                        scope.launch {
-                                            repo.applyPassed(result.passedIds)
-                                            repo.bumpWrong(result.everWrongIds)
-                                        }
-                                    },
-                                    onExit = { currentDestination = AppDestinations.HOME },
-                                )
-                            }
+                    LaunchedEffect(Unit) {
+                        val due = repo.dueWords()
+                        if (due.isNotEmpty()) {
+                            studyViewModel.startReview(
+                                onFinished = { result ->
+                                    scope.launch {
+                                        repo.applyPassed(result.passedIds)
+                                        repo.bumpWrong(result.everWrongIds)
+                                    }
+                                },
+                                onExit = { currentDestination = AppDestinations.HOME },
+                            )
+                        } else {
+                            studyViewModel.startNew(
+                                onFinished = { result ->
+                                    scope.launch {
+                                        repo.applyPassed(result.passedIds)
+                                        repo.bumpWrong(result.everWrongIds)
+                                    }
+                                },
+                                onExit = { currentDestination = AppDestinations.HOME },
+                            )
                         }
                     }
                     StudyScreen(

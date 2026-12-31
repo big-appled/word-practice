@@ -233,7 +233,12 @@ fun StudyScreen(
             title = { Text(ui.dialog?.title ?: "完成") },
             text = { Text(ui.dialog?.body ?: "") },
             confirmButton = {
-                TextButton(onClick = vm::onFinishedDismiss) { Text("回到首页") }
+                TextButton(onClick = vm::onFinishedConfirm) { Text(ui.dialog?.confirmLabel ?: "好") }
+            },
+            dismissButton = {
+                ui.dialog?.dismissLabel?.let {
+                    TextButton(onClick = vm::onFinishedDismiss) { Text(it) }
+                }
             },
         )
     }
